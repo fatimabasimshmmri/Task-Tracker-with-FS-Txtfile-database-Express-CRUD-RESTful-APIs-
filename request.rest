@@ -1,0 +1,337 @@
+
+
+###########
+
+### Test Variables
+@baseUrl = http://localhost:5000
+@accessToken = {{login.response.body.accessToken}}
+@refreshToken = {{login.response.body.refreshToken}}
+@taskId = {{createTask.response.body.task.id}}
+
+
+### (------------------1. USER REGISTRATION------------------)
+
+
+### Register a new user
+POST {{baseUrl}}/customer/auth/register
+Content-Type: application/json
+
+{
+    "name": "JohnDoe",
+    "password": "securepass123"
+}
+
+### Register another user
+POST {{baseUrl}}/customer/auth/register
+Content-Type: application/json
+
+{
+    "name": "JaneSmith",
+    "password": "mypassword456"
+}
+
+
+### (------------------2. AUTHENTICATION------------------)
+
+
+### Login with existing user (Adam)
+# @name login
+POST {{baseUrl}}/customer/auth/login
+Content-Type: application/json
+
+{
+    "name": "Adam",
+    "password": "pass"
+}
+
+### Login with newly registered user
+POST {{baseUrl}}/customer/auth/login
+Content-Type: application/json
+
+{
+    "name": "JohnDoe",
+    "password": "securepass123"
+}
+
+### Login with invalid credentials (should fail)
+POST {{baseUrl}}/customer/auth/login
+Content-Type: application/json
+
+{
+    "name": "Adam",
+    "password": "wrongpassword"
+}
+
+### Refresh access token
+POST {{baseUrl}}/customer/auth/token
+Content-Type: application/json
+
+{
+    "token": "{{refreshToken}}"
+}
+
+### Logout (invalidate refresh token)
+POST {{baseUrl}}/customer/auth/logout
+Content-Type: application/json
+
+{
+    "token": "{{refreshToken}}"
+}
+
+
+### 3. (------------------TASK OPERATIONS (Requires Auth)------------------)
+
+
+### Get all tasks (requires token)
+GET {{baseUrl}}/task/tasks
+Authorization: Bearer {{accessToken}}
+
+### Create a new task
+# @name createTask
+POST {{baseUrl}}/task/tasks
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+    "title": "Second task",
+    "contents": "Testing making task!"
+}
+
+### Create another task
+POST {{baseUrl}}/task/tasks
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+    "title": "Review code changes",
+    "contents": "Review pull requests from team members"
+}
+
+### Create task with missing title (should fail)
+POST {{baseUrl}}/task/tasks
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+    "contents": "This task has no title"
+}
+
+### Create task with missing contents (should fail)
+POST {{baseUrl}}/task/tasks
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+    "title": "Incomplete task"
+}
+
+### Update a task
+PUT {{baseUrl}}/task/tasks/dd04c15d-1381-4d3d-83d7-92fac2698e61
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+    "title": "UPDATED: Complete project documentation",
+    "contents": "Write API documentation, user guides, and deployment notes",
+    "status": true
+}
+
+### Update only task status
+PUT {{baseUrl}}/task/tasks/32333d23-d7c8-408b-8188-ec4e3dbf993b
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+    "status": true
+}
+
+### Update non-existent task (should fail)
+PUT {{baseUrl}}/task/tasks/99999999-9999-9999-9999-999999999999
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+    "title": "This task doesn't exist"
+}
+
+### Delete a task
+DELETE {{baseUrl}}/task/tasks/{{taskId}}
+Authorization: Bearer {{accessToken}}
+
+### Delete with invalid ID (should fail)
+DELETE {{baseUrl}}/task/tasks/invalid-id-format
+Authorization: Bearer {{accessToken}}
+
+
+### (------------------4. ACCESS CONTROL TESTS------------------)
+
+
+### Try to access tasks without token (should fail - 401)
+GET {{baseUrl}}/task/tasks
+
+### Try to access tasks with invalid token (should fail - 403)
+GET {{baseUrl}}/task/tasks
+Authorization: Bearer invalid.token.here
+
+### Try to create task without token (should fail)
+POST {{baseUrl}}/task/tasks
+Content-Type: application/json
+
+{
+    "title": "Unauthorized task",
+    "contents": "This should not be created"
+}
+
+### Try to delete task without token (should fail)
+DELETE {{baseUrl}}/task/tasks/some-id
+
+
+### (------------------5. COMPLETE WORKFLOW TEST------------------)
+
+
+### Step 1: Login
+# @name workflowLogin
+POST {{baseUrl}}/customer/auth/login
+Content-Type: application/json
+
+{
+    "name": "Adam",
+    "password": "pass"
+}
+
+### Step 2: Create multiple tasks (using token from step 1)
+# @name workflowTask1
+POST {{baseUrl}}/task/tasks
+Authorization: Bearer {{workflowLogin.response.body.accessToken}}
+Content-Type: application/json
+
+{
+    "title": "Task 1 - Morning review",
+    "contents": "Check emails and plan the day"
+}
+
+### 
+# @name workflowTask2
+POST {{baseUrl}}/task/tasks
+Authorization: Bearer {{workflowLogin.response.body.accessToken}}
+Content-Type: application/json
+
+{
+    "title": "Task 2 - Development",
+    "contents": "Implement new features"
+}
+
+### Step 3: Get all tasks to verify creation
+GET {{baseUrl}}/task/tasks
+Authorization: Bearer {{workflowLogin.response.body.accessToken}}
+
+### Step 4: Update first task
+PUT {{baseUrl}}/task/tasks/{{workflowTask1.response.body.task.id}}
+Authorization: Bearer {{workflowLogin.response.body.accessToken}}
+Content-Type: application/json
+
+{
+    "status": true,
+    "contents": "Updated: Checked emails, planned day, and had team sync"
+}
+
+### Step 5: Get tasks again to see updates
+GET {{baseUrl}}/task/tasks
+Authorization: Bearer {{workflowLogin.response.body.accessToken}}
+
+### Step 6: Delete second task
+DELETE {{baseUrl}}/task/tasks/{{workflowTask2.response.body.task.id}}
+Authorization: Bearer {{workflowLogin.response.body.accessToken}}
+
+### Step 7: Verify deletion
+GET {{baseUrl}}/task/tasks
+Authorization: Bearer {{workflowLogin.response.body.accessToken}}
+
+### Step 8: Logout
+POST {{baseUrl}}/customer/auth/logout
+Content-Type: application/json
+
+{
+    "token": "{{workflowLogin.response.body.refreshToken}}"
+}
+
+### ============================================
+### 6. CONCURRENT SESSION TEST
+### ============================================
+
+### Login as User 1 (Adam)
+# @name user1Login
+POST {{baseUrl}}/customer/auth/login
+Content-Type: application/json
+
+{
+    "name": "Adam",
+    "password": "pass"
+}
+
+
+# @name user2Login
+POST {{baseUrl}}/customer/auth/login
+Content-Type: application/json
+
+{
+    "name": "JohnDoe",
+    "password": "securepass123"
+}
+
+### 
+POST {{baseUrl}}/task/tasks
+Authorization: Bearer {{user1Login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+    "title": "Adam's private task",
+    "contents": "This task belongs to Adam"
+}
+
+### 
+POST {{baseUrl}}/task/tasks
+Authorization: Bearer {{user2Login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+    "title": "John's private task",
+    "contents": "This task belongs to John"
+}
+
+
+### 
+GET {{baseUrl}}/task/tasks
+Authorization: Bearer {{user1Login.response.body.accessToken}}
+
+GET {{baseUrl}}/task/tasks
+Authorization: Bearer {{user2Login.response.body.accessToken}}
+
+
+### Create task that will work immediately
+POST {{baseUrl}}/task/tasks
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+    "title": "Test expiration",
+    "contents": "This will work now"
+}
+
+
+### 
+GET {{baseUrl}}/task/tasks
+Authorization: Bearer {{accessToken}}
+
+### Use refresh token to get new access token
+# @name tokenRefresh
+POST {{baseUrl}}/customer/auth/token
+Content-Type: application/json
+
+{
+    "token": "{{refreshToken}}"
+}
+
+### Try again with new access token
+GET {{baseUrl}}/task/tasks
+Authorization: Bearer {{tokenRefresh.response.body.accessToken}}
